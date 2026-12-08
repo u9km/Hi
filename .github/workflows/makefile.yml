@@ -1,4 +1,4 @@
-name: Build anogskiller (Ubuntu)
+name: Build NyxAimbot (Ubuntu)
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y make git curl clang libssl-dev libplist-dev libxml2-dev zip xz-utils
+          sudo apt-get install -y make git curl clang libssl-dev libplist-dev libxml2-dev zip xz-utils xxd
 
       - name: Install ldid
         run: |
@@ -36,28 +36,14 @@ jobs:
           ls "$THEOS/toolchain" "$THEOS/sdks"
           echo "$THEOS/bin" >> "$GITHUB_PATH"
 
-      - name: Vendor LiteHook sources
+      - name: Generate payload.h
         run: |
-          # litehook ships no root Makefile — it's meant to be compiled
-          # directly as part of the consuming project, not built as a
-          # standalone static library. So we just copy its sources in.
-          git clone --depth 1 https://github.com/opa334/litehook /tmp/litehook
-
-          mkdir -p "$GITHUB_WORKSPACE/vendor/litehook/include"
-          mkdir -p "$GITHUB_WORKSPACE/vendor/litehook/src"
-
-          find /tmp/litehook -name "*.h" -not -path "*/Tests/*" \
-            -exec cp {} "$GITHUB_WORKSPACE/vendor/litehook/include/" \;
-
-          find /tmp/litehook/src -name "*.c" \
-            -exec cp {} "$GITHUB_WORKSPACE/vendor/litehook/src/" \;
-          find /tmp/litehook/src -name "*.m" \
-            -exec cp {} "$GITHUB_WORKSPACE/vendor/litehook/src/" \; 2>/dev/null || true
-
-          echo "== headers =="
-          ls -la "$GITHUB_WORKSPACE/vendor/litehook/include"
-          echo "== sources =="
-          ls -la "$GITHUB_WORKSPACE/vendor/litehook/src"
+          mkdir -p src
+          xxd -i script.lua > src/payload.h
+          sed -i 's/lua_script_lua/script_lua/g' src/payload.h
+          head -3 src/payload.h
+          echo "== size =="
+          wc -c src/payload.h
 
       - name: Build Tweak
         run: |
@@ -67,18 +53,26 @@ jobs:
 
       - name: Locate and Sign dylib
         run: |
-          DYLIB=$(find .theos/obj -name "anogskiller.dylib" | head -1)
+          DYLIB=$(find .theos/obj -name "NyxAimbot.dylib" | head -1)
           if [ -z "$DYLIB" ]; then
             echo "No dylib found!"
+            find .theos -name "*.dylib"
             exit 1
           fi
-          ldid -Sentitlements.plist "$DYLIB"
+          echo "Found: $DYLIB"
+          if [ -f entitlements.plist ]; then
+            ldid -Sentitlements.plist "$DYLIB"
+          else
+            ldid -S "$DYLIB"
+          fi
           mkdir -p out
-          cp "$DYLIB" out/anogskiller.dylib
+          cp "$DYLIB" out/NyxAimbot.dylib
+          file out/NyxAimbot.dylib
+          ls -la out/
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: anogskiller-dylib
-          path: out/anogskiller.dylib
+          name: NyxAimbot-dylib
+          path: out/NyxAimbot.dylib
           if-no-files-found: error
